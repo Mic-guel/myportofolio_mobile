@@ -2,6 +2,52 @@
 - NPM: 2506588065
 - Kelas: PBP D
 
+Tugas 9
+
+1. Mengapa kita menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` alih-alih mengirim objek `Map<String, dynamic>` mentah langsung dari widget? Jelaskan satu bug yang dicegah atau dapat dicegah oleh pendekatan ini pada model bagianmu.
+
+Menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan kelas model bertipe jelas (`Achievement` serta `Project`) jauh lebih aman dibandingkan merakit `Map<String, dynamic>` mentah di dalam widget karena konversi antara nama properti `camelCase` di Dart (seperti `monthYear` dan `achievementImageUrl`) dengan nama field `snake_case` di Django REST Framework (`month_year` dan `achievement_image_url`) ditangani otomatis di satu tempat oleh generator kode. Sementara itu, `@JsonKey(includeToJson: false)` pada `id` (serta field read-only seperti `starCount`, `isStarred`, dan `starredByNames`) memastikan field yang dibuat oleh server tidak ikut dikirim saat melakukan request `POST`.
+
+Salah satu bug nyata yang dicegah pada model `Achievement` adalah error tipe `Null is not a subtype of type 'String'` atau salah ketik nama key JSON. Pada backend Django, field `achievement_image_url` boleh bernilai `null` (`null=True, blank=True`). Dengan anotasi `@JsonKey(defaultValue: '')` pada model `Achievement`, nilai `null` dari JSON otomatis diubah menjadi string kosong `''` saat deserialisasi sehingga layar daftar maupun detail tidak crash ketika membaca `achievement.achievementImageUrl`.
+
+---
+
+2. Mengapa `Future` yang diteruskan ke `FutureBuilder` harus diinisialisasi di dalam `initState()` alih-alih langsung di dalam `build()`, dan mengapa `ApiClient` sebaiknya melempar `ApiException` daripada mengembalikan `null` pada respons HTTP non-2xx?
+
+Metode `build()` di Flutter bisa dipanggil berkali-kali oleh framework (misalnya saat ada perubahan state, animasi, atau rotasi layar). Kalau pemanggilan `context.read<ApiClient>().getAchievements()` ditaruh langsung di dalam `build()`, maka setiap kali widget dirender ulang, aplikasi akan mengirim request HTTP baru secara berulang-ulang. Dengan menyimpan `Future` ke dalam variabel `_achievementsFuture` di dalam `initState()`, request HTTP hanya dijalankan sekali saat halaman pertama kali dibuka (dan hanya diulang ketika pengguna sengaja menarik layar untuk refresh atau menekan tombol Retry).
+
+`ApiClient` sebaiknya melempar `ApiException` (yang menyimpan `statusCode` dan `message`) daripada mengembalikan `null` supaya pemanggil bisa membedakan antara data yang berhasil dimuat dengan permintaan yang gagal, serta mengetahui penyebab kegagalannya. Di `FutureBuilder`, exception yang dilempar otomatis masuk ke `snapshot.hasError` sehingga UI bisa menampilkan pesan error dan tombol Retry. Selain itu, di halaman form (`AchievementFormPage`), `ApiException` memungkinkan kita mengecek `e.statusCode == 401` secara spesifik untuk menghapus sesi token yang sudah tidak berlaku dan meminta pengguna login ulang.
+
+---
+
+3. Bandingkan `SessionAuthentication` milik Django (dari Tutorial 04/07) dengan `TokenAuthentication` milik DRF (dari Tutorial 10). Mengapa `myportfolio_mobile` menggunakan `TokenAuthentication` sementara `SessionAuthentication` tetap diaktifkan pada backend Django?
+
+- `SessionAuthentication` menyimpan status login di sisi server melalui session ID di dalam cookie browser, dan mewajibkan pengecekan token CSRF untuk setiap operasi tulis (`POST`, `PUT`, `PATCH`, `DELETE`) demi mencegah serangan Cross-Site Request Forgery di browser.
+- `TokenAuthentication` bersifat stateless dan tidak bergantung pada cookie maupun CSRF token: klien cukup menukar username dan password sekali ke `/api/v1/auth/token/` untuk mendapatkan string token, lalu menyertakannya pada header `Authorization: Token <key>` di setiap request yang membutuhkan autentikasi.
+
+Aplikasi Flutter `myportofolio_mobile` menggunakan `TokenAuthentication` karena aplikasi mobile (maupun lintas origin di Flutter Web) bukan halaman web yang disajikan dari domain server Django yang sama, sehingga pengelolaan cookie sesi dan header CSRF menjadi rumit dan rawan terblokir aturan cookie lintas domain. Sebaliknya, `SessionAuthentication` tetap diaktifkan bersamaan di `settings.py` Django supaya halaman web Django (`myportofolio`) yang diakses dari browser tetap bisa memakai sesi login dan fitur AJAX di web seperti biasa tanpa terganggu.
+
+---
+
+4. Jelaskan peran job `build` (`very_good_workflows`) dan `build_apk` dalam pipeline `.github/workflows/main.yaml` milikmu (termasuk pemeriksaan apa saja yang dijalankan `very_good_workflows` di balik layar). Mengapa berkas `*.g.dart` dimasukkan ke `.gitignore` meskipun CI membutuhkannya untuk menganalisis dan membangun aplikasi?
+
+- Job `build` berfungsi sebagai tahap Continuous Integration (CI) menggunakan workflow `VeryGoodOpenSource/very_good_workflows` (`flutter_package.yml@v2`). Di balik layar, workflow ini menginstal Flutter, menjalankan `flutter pub get`, menjalankan langkah `setup` (`dart run build_runner build --delete-conflicting-outputs`), memeriksa kerapian format kode (`dart format --set-exit-if-changed`), menjalankan analisis statis (`flutter analyze`), serta mengeksekusi pengujian (`flutter test`) beserta pengecekan coverage.
+- Job `build_apk` berfungsi sebagai tahap Continuous Delivery (CD) yang memiliki pengaturan `needs: build`, sehingga hanya dijalankan apabila seluruh pemeriksaan pada job `build` sudah lulus. Job ini menjalankan `build_runner`, mempaketkan aplikasi Android menjadi APK rilis (`flutter build apk --release`), lalu mengunggah `app-release.apk` sebagai artefak GitHub Actions (`app-release-apk`).
+
+Berkas `*.g.dart` dimasukkan ke `.gitignore` karena berkas tersebut adalah hasil generate otomatis dari `build_runner` (bukan kode sumber yang ditulis manual). Menyimpan berkas hasil generate di Git sering memicu merge conflict yang tidak perlu dan berisiko membuat isi `*.g.dart` tidak sinkron dengan model aslinya jika seseorang lupa menjalankan `build_runner`. Karena pipeline CI selalu menjalankan `dart run build_runner build --delete-conflicting-outputs` lebih dulu sebelum analisis dan kompilasi APK, berkas `*.g.dart` selalu dibuat ulang secara segar dan konsisten di lingkungan CI.
+
+---
+
+AI Disclosure
+
+Dalam pengerjaan Tugas Individu 9 ini, saya memanfaatkan bantuan AI Assistant (Antigravity) dengan rincian sebagai berikut:
+
+- Bagian yang dibantu AI — Pembuatan model `Achievement` (`lib/models/achievement.dart`), penambahan metode `getAchievements()` dan `createAchievement()` pada `ApiClient`, pembuatan halaman `AchievementListScreen` dan `AchievementDetailScreen`, serta refactoring halaman formulir menjadi `AchievementFormPage` dengan autentikasi token
+- Strategi Prompting — Meminta AI memeriksa skema serializer dan endpoint pada proyek backend Django (`myportofolio`) terlebih dahulu, menyusun rencana implementasi bertahap agar selaras dengan `AchievementSerializer`, lalu mengeksekusi tiap bagian satu per satu agar setiap commit tetap lulus pemeriksaan CI.
+- Analisis Kritis Keterbatasan AI dan Perbaikan Manual — Pada Tugas 8 sebelumnya, formulir yang dibuat bersama AI masih menggunakan model mock `Edukasi` karena AI belum memeriksa model DRF pada repositori Django `myportofolio`. Selain itu, aturan format kode dari `dart format` pada versi SDK terbaru di GitHub Actions CI sangat ketat terhadap panjang baris. Oleh karena itu, dilakukan evaluasi dan penyesuaian manual untuk menyelaraskan model dan form Flutter ke `Achievement` (`/api/v1/achievements/`), menangani nilai `null` pada `achievement_image_url` dengan `@JsonKey(defaultValue: '')`, serta memastikan seluruh berkas lulus `dart format .` dan `flutter analyze`.
+
+========================================
+
 Tugas 8
 
 1. Jelaskan perbedaan antara `Navigator.push()`, `Navigator.pushReplacement()`, dan `Navigator.pop()`. Metode apa yang digunakan untuk membuka formulir dari kartu aksi? Jelaskan juga bagaimana opsi Home di drawer membawa pengguna kembali ke halaman utama.
