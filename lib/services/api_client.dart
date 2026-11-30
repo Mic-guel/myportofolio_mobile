@@ -56,10 +56,14 @@ class ApiClient {
     return Project.fromJson(decoded);
   }
 
-  Future<List<Achievement>> getAchievements() async {
+  Future<List<Achievement>> getAchievements({String? token}) async {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (token != null) {
+      headers['Authorization'] = 'Token $token';
+    }
     final response = await _client.get(
       _uri('/api/v1/achievements/'),
-      headers: const {'Accept': 'application/json'},
+      headers: headers,
     );
     _ensureSuccess(response);
 
@@ -81,6 +85,48 @@ class ApiClient {
         'Authorization': 'Token $token',
       },
       body: jsonEncode(achievement.toJson()),
+    );
+    _ensureSuccess(response);
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return Achievement.fromJson(decoded);
+  }
+
+  Future<Achievement> updateAchievement(
+    String id,
+    Achievement achievement, {
+    required String token,
+  }) async {
+    final response = await _client.patch(
+      _uri('/api/v1/achievements/$id/'),
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json; charset=UTF-8',
+        'Authorization': 'Token $token',
+      },
+      body: jsonEncode(achievement.toJson()),
+    );
+    _ensureSuccess(response);
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return Achievement.fromJson(decoded);
+  }
+
+  Future<void> deleteAchievement(String id, {required String token}) async {
+    final response = await _client.delete(
+      _uri('/api/v1/achievements/$id/'),
+      headers: {'Accept': 'application/json', 'Authorization': 'Token $token'},
+    );
+    _ensureSuccess(response);
+  }
+
+  Future<Achievement> toggleAchievementStar(
+    String id, {
+    required String token,
+  }) async {
+    final response = await _client.post(
+      _uri('/api/v1/achievements/$id/star/'),
+      headers: {'Accept': 'application/json', 'Authorization': 'Token $token'},
     );
     _ensureSuccess(response);
 
