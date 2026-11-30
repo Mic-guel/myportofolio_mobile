@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/models/achievement.dart';
 import 'package:myportofolio_mobile/screens/achievement_detail_screen.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:provider/provider.dart';
 
@@ -18,11 +19,15 @@ class _AchievementListScreenState extends State<AchievementListScreen> {
   @override
   void initState() {
     super.initState();
-    _achievementsFuture = context.read<ApiClient>().getAchievements();
+    final token = context.read<AuthState>().token;
+    _achievementsFuture = context.read<ApiClient>().getAchievements(
+      token: token,
+    );
   }
 
   Future<void> _reload() async {
-    final future = context.read<ApiClient>().getAchievements();
+    final token = context.read<AuthState>().token;
+    final future = context.read<ApiClient>().getAchievements(token: token);
     setState(() {
       _achievementsFuture = future;
     });
@@ -108,15 +113,32 @@ class _AchievementListScreenState extends State<AchievementListScreen> {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          achievement.isStarred
+                              ? Icons.star
+                              : Icons.star_border,
+                          color: Colors.amber,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 4),
+                        Text('${achievement.starCount}'),
+                      ],
+                    ),
                     isThreeLine: true,
-                    onTap: () {
-                      Navigator.push(
+                    onTap: () async {
+                      final changed = await Navigator.push<bool>(
                         context,
                         MaterialPageRoute(
                           builder: (context) =>
                               AchievementDetailScreen(achievement: achievement),
                         ),
                       );
+                      if (changed == true && mounted) {
+                        await _reload();
+                      }
                     },
                   ),
                 );
