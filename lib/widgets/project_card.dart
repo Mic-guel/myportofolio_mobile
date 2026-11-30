@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/achievement_form.dart';
+import 'package:myportofolio_mobile/screens/achievement_list_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
@@ -47,11 +48,20 @@ class ItemCard extends StatelessWidget {
               context,
               MaterialPageRoute(builder: (context) => const ProjectFormPage()),
             );
-          } else if (item.name == 'Tambah Edukasi') {
+          } else if (item.name == 'Lihat Achievement') {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => const EducationFormPage(),
+                builder: (context) => const AchievementListScreen(),
+              ),
+            );
+          } else if (item.name == 'Tambah Achievement') {
+            if (!await ensureLoggedIn(context)) return;
+            if (!context.mounted) return;
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const AchievementFormPage(),
               ),
             );
           } else if (item.name == 'Logout') {
